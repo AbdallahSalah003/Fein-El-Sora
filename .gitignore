@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Release signing keystore
+/release-key.jks
+
+# Large on-device Whisper model (fetch separately or use Git LFS)
+/app/src/main/assets/models/

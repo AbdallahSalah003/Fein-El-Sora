@@ -18,4 +18,15 @@
     </plurals>
     <string name="remove_filter">Remove %1$s</string>
     <string name="close_preview">Close preview</string>
+    <string name="voice_requesting_permission">Waiting for microphone permission…</string>
+    <string name="voice_preparing_model">Preparing the speech model…</string>
+    <string name="voice_transcribing">Transcribing on-device…</string>
+    <string name="voice_transcription_label">Transcription</string>
+  <string name="voice_transcription_timing">Inference: %1$.1f s · Audio: %2$.1f s · %3$d threads</string>
+  <string name="voice_model_load_timing">Model load: %1$.1f s</string>
+    <string name="voice_error_permission_denied">Microphone permission is required to record audio.</string>
+    <string name="voice_error_recording_failed">Couldn\'t record audio. Please try again.</string>
+    <string name="voice_error_model_missing">The speech model is missing from the app.</string>
+    <string name="voice_error_model_load_failed">Couldn\'t load the speech model.</string>
+    <string name="voice_error_transcription_failed">Transcription failed. Please try again.</string>
 </resources>

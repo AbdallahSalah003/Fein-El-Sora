@@ -1,17 +1,20 @@
 package com.example.feinelsora.ui.main
 
+import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.feinelsora.ui.theme.FeinElSoraTheme
 import org.junit.Before
 import org.junit.Rule
@@ -24,6 +27,11 @@ class MainScreenTest {
 
   @Before
   fun setup() {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    instrumentation.uiAutomation.grantRuntimePermission(
+      instrumentation.targetContext.packageName,
+      Manifest.permission.RECORD_AUDIO,
+    )
     composeTestRule.setContent { FeinElSoraTheme { MainScreen() } }
   }
 
@@ -45,6 +53,11 @@ class MainScreenTest {
     composeTestRule.onNodeWithText("Listening", substring = true).assertExists()
 
     composeTestRule.onNodeWithContentDescription("Stop voice search").performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithContentDescription("Stop voice search")
+        .fetchSemanticsNodes()
+        .isEmpty()
+    }
     composeTestRule.onNodeWithContentDescription("Start voice search").assertExists()
   }
 

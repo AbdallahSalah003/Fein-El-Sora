@@ -7,18 +7,50 @@ plugins {
 android {
   namespace = "com.example.feinelsora"
   compileSdk = 36
+  ndkVersion = "28.2.13676358"
   defaultConfig {
     applicationId = "com.example.feinelsora"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
+    externalNativeBuild {
+        cmake {
+            arguments += listOf("-DCMAKE_BUILD_TYPE=Release")
+        }
+    }
+    signingConfigs {
+      create("release") {
+          storeFile = file("../release-key.jks")
+          storePassword = System.getenv("KEYSTORE_PASSWORD")
+          keyAlias = System.getenv("KEY_ALIAS")
+          keyPassword = System.getenv("KEY_PASSWORD")
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.31.6"
+    }
+  }
+
+  androidResources {
+    noCompress += "bin"
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        isMinifyEnabled = false
+        signingConfig = signingConfigs.getByName("release")
+        proguardFiles(
+            getDefaultProguardFile("proguard-android-optimize.txt"),
+            "proguard-rules.pro"
+        )
     }
   }
   compileOptions {

@@ -46,6 +46,9 @@ fun SearchDock(
   query: String,
   onQueryChange: (String) -> Unit,
   isRecording: Boolean,
+  isBusy: Boolean,
+  hint: String,
+  micEnabled: Boolean,
   isSearching: Boolean,
   onMicClick: () -> Unit,
   onClearClick: () -> Unit,
@@ -64,7 +67,7 @@ fun SearchDock(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      DockHint(isRecording = isRecording)
+      DockHint(isRecording = isRecording, isBusy = isBusy, hint = hint)
       FallbackSearchBar(
         query = query,
         onQueryChange = onQueryChange,
@@ -72,7 +75,7 @@ fun SearchDock(
         onClearClick = onClearClick,
         onSubmit = onSubmit,
       )
-      MicrophoneButton(isRecording = isRecording, onClick = onMicClick)
+      MicrophoneButton(isRecording = isRecording, enabled = micEnabled, onClick = onMicClick)
     }
   }
 }
@@ -80,28 +83,51 @@ fun SearchDock(
 @Composable
 private fun DockHint(
   isRecording: Boolean,
+  isBusy: Boolean,
+  hint: String,
   modifier: Modifier = Modifier,
 ) {
   Box(modifier = modifier.height(18.dp), contentAlignment = Alignment.Center) {
-    if (isRecording) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+    when {
+      isRecording -> {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+          Text(
+            text = hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+      isBusy -> {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(11.dp),
+            strokeWidth = 1.5.dp,
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.outlineVariant,
+          )
+          Text(
+            text = hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      else -> {
         Text(
-          text = stringResource(R.string.listening),
+          text = hint,
           style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.error,
-          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-    } else {
-      Text(
-        text = stringResource(R.string.voice_hint),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
     }
   }
 }
@@ -196,6 +222,7 @@ fun FallbackSearchBar(
 @Composable
 fun MicrophoneButton(
   isRecording: Boolean,
+  enabled: Boolean = true,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -209,13 +236,18 @@ fun MicrophoneButton(
     }
     Surface(
       onClick = onClick,
+      enabled = enabled,
       modifier = Modifier.size(72.dp),
       shape = CircleShape,
       color =
-        if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        when {
+          isRecording -> MaterialTheme.colorScheme.error
+          !enabled -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+          else -> MaterialTheme.colorScheme.primary
+        },
       contentColor =
         if (isRecording) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-      shadowElevation = 6.dp,
+      shadowElevation = if (enabled) 6.dp else 0.dp,
     ) {
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Icon(
