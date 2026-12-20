@@ -1,3 +1,21 @@
 <resources>
     <string name="app_name">Fein El Sora</string>
+    <string name="offline_title">Your photos stay on your phone.</string>
+    <string name="offline_body">No cloud. No servers. No uploading your camera roll to who-knows-where. Search works fully offline, right here on your device.</string>
+    <string name="fallback_placeholder">Or type what you\'re looking for...</string>
+    <string name="search">Search</string>
+    <string name="clear_search">Clear search</string>
+    <string name="start_voice_search">Start voice search</string>
+    <string name="stop_voice_search">Stop voice search</string>
+    <string name="voice_hint">Tap the mic and describe the photo</string>
+    <string name="listening">Listening… tap the mic to stop</string>
+    <string name="search_results">Search Results</string>
+    <string name="results_for">Results for “%1$s”</string>
+    <string name="searching">Searching your memories…</string>
+    <plurals name="match_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="remove_filter">Remove %1$s</string>
+    <string name="close_preview">Close preview</string>
 </resources>
