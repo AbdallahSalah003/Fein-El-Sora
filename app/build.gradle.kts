@@ -40,7 +40,7 @@ android {
   }
 
   androidResources {
-    noCompress += "bin"
+    noCompress += listOf("bin", "gguf")
   }
 
   buildTypes {
@@ -76,6 +76,8 @@ kotlin {
 }
 
 dependencies {
+  implementation(project(":llama"))
+
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)

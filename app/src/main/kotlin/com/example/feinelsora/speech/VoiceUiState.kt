@@ -11,6 +11,8 @@ sealed interface VoiceUiState {
 
   data object Transcribing : VoiceUiState
 
+  data object ParsingQuery : VoiceUiState
+
   data class Completed(
     val text: String,
     val inferenceMillis: Long,

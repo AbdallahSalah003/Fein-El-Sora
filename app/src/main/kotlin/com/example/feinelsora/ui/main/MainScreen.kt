@@ -54,7 +54,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.feinelsora.R
 import com.example.feinelsora.data.MockPhoto
 import com.example.feinelsora.data.MockPhotos
-import com.example.feinelsora.data.SearchFilter
+import com.example.feinelsora.speech.QueryError
+import com.example.feinelsora.speech.QueryUiState
 import com.example.feinelsora.speech.VoiceError
 import com.example.feinelsora.speech.VoiceUiState
 import com.example.feinelsora.speech.VoiceViewModel
@@ -71,12 +72,10 @@ fun MainScreen(
   var submittedQuery by rememberSaveable { mutableStateOf<String?>(null) }
   var isSearching by remember { mutableStateOf(false) }
   var searchRequest by remember { mutableIntStateOf(0) }
-  var filters by remember {
-    mutableStateOf(if (submittedQuery != null) MockPhotos.defaultFilters else emptyList())
-  }
   var previewPhoto by remember { mutableStateOf<MockPhoto?>(null) }
 
   val voiceState by voiceViewModel.state.collectAsStateWithLifecycle()
+  val queryState by voiceViewModel.queryState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
@@ -94,13 +93,18 @@ fun MainScreen(
   val isVoiceBusy =
     voiceState is VoiceUiState.RequestingPermission ||
       voiceState is VoiceUiState.PreparingModel ||
-      voiceState is VoiceUiState.Transcribing
+      voiceState is VoiceUiState.Transcribing ||
+      voiceState is VoiceUiState.ParsingQuery
+  val isDockBusy =
+    voiceState is VoiceUiState.RequestingPermission ||
+      voiceState is VoiceUiState.PreparingModel
   val dockHint =
     when (voiceState) {
       VoiceUiState.Recording -> stringResource(R.string.listening)
       VoiceUiState.RequestingPermission -> stringResource(R.string.voice_requesting_permission)
       VoiceUiState.PreparingModel -> stringResource(R.string.voice_preparing_model)
-      VoiceUiState.Transcribing -> stringResource(R.string.voice_transcribing)
+      VoiceUiState.Transcribing,
+      VoiceUiState.ParsingQuery -> ""
       else -> stringResource(R.string.voice_hint)
     }
 
@@ -109,25 +113,34 @@ fun MainScreen(
     if (trimmed.isEmpty() || isSearching) return
     focusManager.clearFocus()
     keyboardController?.hide()
+    query = ""
     submittedQuery = trimmed
-    filters = emptyList()
     isSearching = true
     searchRequest += 1
+    voiceViewModel.parseTextQuery(trimmed)
   }
 
   fun clearSearch() {
     query = ""
     submittedQuery = null
     isSearching = false
-    filters = emptyList()
     searchRequest = 0
+    voiceViewModel.clearQueryState()
   }
 
   LaunchedEffect(searchRequest) {
     if (searchRequest > 0) {
       delay(900)
       isSearching = false
-      filters = MockPhotos.defaultFilters
+    }
+  }
+
+  LaunchedEffect(queryState) {
+    val parsed = queryState as? QueryUiState.Parsed ?: return@LaunchedEffect
+    if (submittedQuery != parsed.input) {
+      submittedQuery = parsed.input
+      isSearching = true
+      searchRequest += 1
     }
   }
 
@@ -162,13 +175,16 @@ fun MainScreen(
               VoiceStatusPanel(state = voiceState, modifier = Modifier.fillMaxWidth())
             }
           }
+          if (queryState !is QueryUiState.Idle) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+              QueryStatusPanel(state = queryState, modifier = Modifier.fillMaxWidth())
+            }
+          }
           item(span = { GridItemSpan(maxLineSpan) }) {
             ResultsHeader(
               title = stringResource(R.string.search_results),
               submittedQuery = submittedQuery,
               countLabel = countLabel,
-              filters = filters,
-              onRemoveFilter = { filter -> filters = filters.filterNot { it.id == filter.id } },
             )
           }
           if (isSearching) {
@@ -190,6 +206,7 @@ fun MainScreen(
           ) {
             OfflineMessage()
             VoiceStatusPanel(state = voiceState, modifier = Modifier.fillMaxWidth())
+            QueryStatusPanel(state = queryState, modifier = Modifier.fillMaxWidth())
           }
         }
       }
@@ -198,16 +215,18 @@ fun MainScreen(
       query = query,
       onQueryChange = { query = it },
       isRecording = isRecording,
-      isBusy = isVoiceBusy,
+      isBusy = isDockBusy,
       hint = dockHint,
       micEnabled = !isVoiceBusy,
+      showClearButton = submittedQuery != null,
       isSearching = isSearching,
       onMicClick = {
         when (voiceState) {
           VoiceUiState.Recording -> voiceViewModel.stopRecording()
           VoiceUiState.RequestingPermission,
           VoiceUiState.PreparingModel,
-          VoiceUiState.Transcribing -> Unit
+          VoiceUiState.Transcribing,
+          VoiceUiState.ParsingQuery -> Unit
           else -> {
             if (
               ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -288,6 +307,7 @@ fun VoiceStatusPanel(state: VoiceUiState, modifier: Modifier = Modifier) {
         text = stringResource(R.string.voice_transcribing),
         modifier = modifier,
       )
+    VoiceUiState.ParsingQuery -> Unit
     is VoiceUiState.Completed -> {
       Surface(
         modifier = modifier.fillMaxWidth(),
@@ -353,6 +373,76 @@ fun VoiceStatusPanel(state: VoiceUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun QueryStatusPanel(state: QueryUiState, modifier: Modifier = Modifier) {
+  when (state) {
+    QueryUiState.Idle -> Unit
+    is QueryUiState.Parsing ->
+      VoiceLoadingPanel(
+        text = stringResource(R.string.query_parsing),
+        modifier = modifier,
+      )
+    is QueryUiState.Parsed -> {
+      Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = stringResource(R.string.query_parsed_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = state.searchText,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text =
+              stringResource(
+                R.string.query_parsed_timing,
+                state.parseMillis / 1000f,
+                state.threadCount,
+              ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+    is QueryUiState.Error -> {
+      Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+      ) {
+        Text(
+          text = stringResource(queryErrorMessageRes(state.error)),
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+      }
+    }
+  }
+}
+
+private fun queryErrorMessageRes(error: QueryError): Int =
+  when (error) {
+    QueryError.MODEL_MISSING -> R.string.query_error_model_missing
+    QueryError.MODEL_LOAD_FAILED -> R.string.query_error_model_load_failed
+    QueryError.INFERENCE_FAILED -> R.string.query_error_inference_failed
+    QueryError.INVALID_OUTPUT -> R.string.query_error_invalid_output
+    QueryError.EMPTY_QUERY -> R.string.query_error_empty_query
+  }
+
+@Composable
 private fun VoiceLoadingPanel(text: String, modifier: Modifier = Modifier) {
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -394,8 +484,6 @@ fun ResultsHeader(
   title: String,
   submittedQuery: String?,
   countLabel: String?,
-  filters: List<SearchFilter>,
-  onRemoveFilter: (SearchFilter) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Column(
@@ -428,9 +516,6 @@ fun ResultsHeader(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-    }
-    if (filters.isNotEmpty()) {
-      FilterChips(filters = filters, onRemove = onRemoveFilter)
     }
   }
 }

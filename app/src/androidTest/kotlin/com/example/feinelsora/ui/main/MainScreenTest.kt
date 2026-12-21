@@ -62,21 +62,18 @@ class MainScreenTest {
   }
 
   @Test
-  fun search_showsResultsAndRemovableFilters() {
+  fun search_showsResultsAndOriginalQuery() {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
     composeTestRule.onNodeWithContentDescription("Search").performClick()
 
     composeTestRule.onNodeWithText("Search Results").assertExists()
     composeTestRule.onNodeWithText("Results for “fishing trip”").assertExists()
+    composeTestRule.onNodeWithText("Fishing trip").assertDoesNotExist()
+    composeTestRule.onNodeWithText("2025").assertDoesNotExist()
 
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("Fishing trip").fetchSemanticsNodes().isNotEmpty()
+      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
     }
-    composeTestRule.onNodeWithText("Fishing trip").assertExists()
-    composeTestRule.onNodeWithText("2025").assertExists()
-
-    composeTestRule.onNodeWithText("Fishing trip").performClick()
-    composeTestRule.onNodeWithText("Fishing trip").assertDoesNotExist()
   }
 
   @Test
@@ -84,7 +81,7 @@ class MainScreenTest {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
     composeTestRule.onNodeWithContentDescription("Search").performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("Fishing trip").fetchSemanticsNodes().isNotEmpty()
+      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
     }
 
     composeTestRule.onNodeWithContentDescription("Clear search").performClick()
@@ -97,7 +94,7 @@ class MainScreenTest {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
     composeTestRule.onNodeWithContentDescription("Search").performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("Fishing trip").fetchSemanticsNodes().isNotEmpty()
+      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
     }
 
     composeTestRule

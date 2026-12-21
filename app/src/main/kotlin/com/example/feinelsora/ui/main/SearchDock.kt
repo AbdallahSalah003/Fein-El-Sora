@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.feinelsora.R
-import com.example.feinelsora.data.SearchFilter
 
 @Composable
 fun SearchDock(
@@ -50,6 +47,7 @@ fun SearchDock(
   hint: String,
   micEnabled: Boolean,
   isSearching: Boolean,
+  showClearButton: Boolean = false,
   onMicClick: () -> Unit,
   onClearClick: () -> Unit,
   onSubmit: () -> Unit,
@@ -67,11 +65,14 @@ fun SearchDock(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      DockHint(isRecording = isRecording, isBusy = isBusy, hint = hint)
+      if (hint.isNotEmpty()) {
+        DockHint(isRecording = isRecording, isBusy = isBusy, hint = hint)
+      }
       FallbackSearchBar(
         query = query,
         onQueryChange = onQueryChange,
         isSearching = isSearching,
+        showClearButton = showClearButton,
         onClearClick = onClearClick,
         onSubmit = onSubmit,
       )
@@ -137,6 +138,7 @@ fun FallbackSearchBar(
   query: String,
   onQueryChange: (String) -> Unit,
   isSearching: Boolean,
+  showClearButton: Boolean = false,
   onClearClick: () -> Unit,
   onSubmit: () -> Unit,
   modifier: Modifier = Modifier,
@@ -154,8 +156,11 @@ fun FallbackSearchBar(
       )
     },
     trailingIcon = {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        if (query.isNotEmpty()) {
+      Row(
+        modifier = Modifier.padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (query.isNotEmpty() || showClearButton) {
           IconButton(onClick = onClearClick, modifier = Modifier.size(40.dp)) {
             Icon(
               painter = painterResource(R.drawable.ic_close),
@@ -259,53 +264,6 @@ fun MicrophoneButton(
           modifier = Modifier.size(30.dp),
         )
       }
-    }
-  }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun FilterChips(
-  filters: List<SearchFilter>,
-  onRemove: (SearchFilter) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  FlowRow(
-    modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    filters.forEach { filter ->
-      RemovableFilterChip(label = filter.label, onRemove = { onRemove(filter) })
-    }
-  }
-}
-
-@Composable
-private fun RemovableFilterChip(
-  label: String,
-  onRemove: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    onClick = onRemove,
-    modifier = modifier,
-    shape = RoundedCornerShape(50),
-    color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-  ) {
-    Row(
-      modifier = Modifier.padding(start = 12.dp, end = 9.dp, top = 7.dp, bottom = 7.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Text(text = label, style = MaterialTheme.typography.labelMedium)
-      Icon(
-        painter = painterResource(R.drawable.ic_close),
-        contentDescription = stringResource(R.string.remove_filter, label),
-        modifier = Modifier.size(13.dp),
-      )
     }
   }
 }

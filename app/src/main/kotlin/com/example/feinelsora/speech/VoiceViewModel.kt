@@ -5,6 +5,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.feinelsora.query.GemmaQueryParser
+import com.example.feinelsora.query.QueryInferenceException
+import com.example.feinelsora.query.QueryModelLoadException
+import com.example.feinelsora.query.QueryModelMissingException
+import com.example.feinelsora.query.QueryValidationException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,11 +23,15 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
   private val LOG_TAG = "VoiceViewModel"
   private val modelStore = WhisperModelStore(application)
   private val engine = WhisperEngine(modelStore)
+  private val queryParser = GemmaQueryParser(application)
   private val _state = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
   val state: StateFlow<VoiceUiState> = _state.asStateFlow()
+  private val _queryState = MutableStateFlow<QueryUiState>(QueryUiState.Idle)
+  val queryState: StateFlow<QueryUiState> = _queryState.asStateFlow()
 
   private var activeRecorder: AudioRecorder? = null
   private var recordingJob: Job? = null
+  private var queryJob: Job? = null
 
   fun onPermissionRequested() {
     val current = _state.value
@@ -52,13 +61,17 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
       current is VoiceUiState.Recording ||
         current is VoiceUiState.RequestingPermission ||
         current is VoiceUiState.PreparingModel ||
-        current is VoiceUiState.Transcribing
+        current is VoiceUiState.Transcribing ||
+        current is VoiceUiState.ParsingQuery
     ) {
       return
     }
 
     val recorder = AudioRecorder()
     activeRecorder = recorder
+    queryJob?.cancel()
+    queryJob = null
+    _queryState.value = QueryUiState.Idle
     _state.value = VoiceUiState.Recording
     recordingJob = viewModelScope.launch {
       val result = withContext(Dispatchers.IO) { runCatching { recorder.record() } }
@@ -98,6 +111,30 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
         LOG_TAG,
         "modelLoad=${modelLoadMillis}ms inference=${inferenceMillis}ms audio=${audioMillis}ms threads=${engine.threadCount}",
       )
+      _state.value = VoiceUiState.ParsingQuery
+      _queryState.value = QueryUiState.Parsing(text)
+      val parseStart = SystemClock.elapsedRealtime()
+      val parseResult = queryParser.parseQuery(text)
+      val parseMillis = SystemClock.elapsedRealtime() - parseStart
+      parseResult.fold(
+        onSuccess = { searchText ->
+          Log.d(
+            LOG_TAG,
+            "voice queryInput=\"$text\" searchText=\"$searchText\" parseMillis=$parseMillis threads=${queryParser.threadCount}",
+          )
+          _queryState.value =
+            QueryUiState.Parsed(
+              input = text,
+              searchText = searchText,
+              parseMillis = parseMillis,
+              threadCount = queryParser.threadCount,
+            )
+        },
+        onFailure = { error ->
+          Log.d(LOG_TAG, "voice queryInput=\"$text\" parse failed: ${error.message}")
+          _queryState.value = QueryUiState.Error(text, mapQueryError(error))
+        },
+      )
       _state.value =
         VoiceUiState.Completed(
           text = text,
@@ -123,9 +160,61 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun parseTextQuery(query: String) {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) {
+      _queryState.value = QueryUiState.Error(query, QueryError.EMPTY_QUERY)
+      return
+    }
+    queryJob?.cancel()
+    queryJob =
+      viewModelScope.launch {
+        _queryState.value = QueryUiState.Parsing(trimmed)
+        val parseStart = SystemClock.elapsedRealtime()
+        val parseResult = queryParser.parseQuery(trimmed)
+        val parseMillis = SystemClock.elapsedRealtime() - parseStart
+        parseResult.fold(
+          onSuccess = { searchText ->
+            Log.d(
+              LOG_TAG,
+              "text queryInput=\"$trimmed\" searchText=\"$searchText\" parseMillis=$parseMillis threads=${queryParser.threadCount}",
+            )
+            _queryState.value =
+              QueryUiState.Parsed(
+                input = trimmed,
+                searchText = searchText,
+                parseMillis = parseMillis,
+                threadCount = queryParser.threadCount,
+              )
+          },
+          onFailure = { error ->
+            Log.d(LOG_TAG, "text queryInput=\"$trimmed\" parse failed: ${error.message}")
+            _queryState.value = QueryUiState.Error(trimmed, mapQueryError(error))
+          },
+        )
+      }
+  }
+
+  fun clearQueryState() {
+    queryJob?.cancel()
+    queryJob = null
+    _queryState.value = QueryUiState.Idle
+  }
+
+  private fun mapQueryError(error: Throwable): QueryError =
+    when (error) {
+      is QueryModelMissingException -> QueryError.MODEL_MISSING
+      is QueryModelLoadException -> QueryError.MODEL_LOAD_FAILED
+      is QueryValidationException -> QueryError.INVALID_OUTPUT
+      is QueryInferenceException -> QueryError.INFERENCE_FAILED
+      else -> QueryError.INFERENCE_FAILED
+    }
+
   override fun onCleared() {
     activeRecorder?.stop()
     recordingJob?.cancel()
+    queryJob?.cancel()
+    queryParser.release()
     engine.close()
     super.onCleared()
   }

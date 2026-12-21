@@ -33,3 +33,4 @@ plugins {
 rootProject.name = "Fein El Sora"
 
 include(":app")
+include(":llama")

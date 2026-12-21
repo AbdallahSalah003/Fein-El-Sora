@@ -21,6 +21,14 @@
     <string name="voice_requesting_permission">Waiting for microphone permission…</string>
     <string name="voice_preparing_model">Preparing the speech model…</string>
     <string name="voice_transcribing">Transcribing on-device…</string>
+    <string name="query_parsing">Understanding your query…</string>
+    <string name="query_parsed_label">Search text</string>
+    <string name="query_parsed_timing">Parsed in %1$.1f s · %2$d threads</string>
+    <string name="query_error_model_missing">The query parser model is missing from the app.</string>
+    <string name="query_error_model_load_failed">Couldn\'t load the query parser model.</string>
+    <string name="query_error_inference_failed">Couldn\'t parse the search query. Please try again.</string>
+    <string name="query_error_invalid_output">The query parser returned an invalid response.</string>
+    <string name="query_error_empty_query">Enter a search query.</string>
     <string name="voice_transcription_label">Transcription</string>
   <string name="voice_transcription_timing">Inference: %1$.1f s · Audio: %2$.1f s · %3$d threads</string>
   <string name="voice_model_load_timing">Model load: %1$.1f s</string>
