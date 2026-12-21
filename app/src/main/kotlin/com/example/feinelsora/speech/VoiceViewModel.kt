@@ -5,6 +5,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.feinelsora.data.PhotoSearchRepository
+import com.example.feinelsora.data.SearchPhoto
 import com.example.feinelsora.query.GemmaQueryParser
 import com.example.feinelsora.query.QueryInferenceException
 import com.example.feinelsora.query.QueryModelLoadException
@@ -24,6 +26,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
   private val modelStore = WhisperModelStore(application)
   private val engine = WhisperEngine(modelStore)
   private val queryParser = GemmaQueryParser(application)
+  private val searchRepository = PhotoSearchRepository(application)
   private val _state = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
   val state: StateFlow<VoiceUiState> = _state.asStateFlow()
   private val _queryState = MutableStateFlow<QueryUiState>(QueryUiState.Idle)
@@ -32,6 +35,16 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
   private var activeRecorder: AudioRecorder? = null
   private var recordingJob: Job? = null
   private var queryJob: Job? = null
+
+  private var searchRequestId = 0L
+  private val _searchResults = MutableStateFlow(emptyList<SearchPhoto>())
+  val searchResults: StateFlow<List<SearchPhoto>> = _searchResults.asStateFlow()
+  private val _searchedQuery = MutableStateFlow<String?>(null)
+  val searchedQuery: StateFlow<String?> = _searchedQuery.asStateFlow()
+  private val _searching = MutableStateFlow(false)
+  val searching: StateFlow<Boolean> = _searching.asStateFlow()
+  private val _searchFailed = MutableStateFlow(false)
+  val searchFailed: StateFlow<Boolean> = _searchFailed.asStateFlow()
 
   fun onPermissionRequested() {
     val current = _state.value
@@ -72,6 +85,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     queryJob?.cancel()
     queryJob = null
     _queryState.value = QueryUiState.Idle
+    resetSearchState()
     _state.value = VoiceUiState.Recording
     recordingJob = viewModelScope.launch {
       val result = withContext(Dispatchers.IO) { runCatching { recorder.record() } }
@@ -129,6 +143,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
               parseMillis = parseMillis,
               threadCount = queryParser.threadCount,
             )
+            runSearch(searchText)
         },
         onFailure = { error ->
           Log.d(LOG_TAG, "voice queryInput=\"$text\" parse failed: ${error.message}")
@@ -167,6 +182,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
       return
     }
     queryJob?.cancel()
+    resetSearchState()
     queryJob =
       viewModelScope.launch {
         _queryState.value = QueryUiState.Parsing(trimmed)
@@ -186,6 +202,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
                 parseMillis = parseMillis,
                 threadCount = queryParser.threadCount,
               )
+            runSearch(searchText)
           },
           onFailure = { error ->
             Log.d(LOG_TAG, "text queryInput=\"$trimmed\" parse failed: ${error.message}")
@@ -195,10 +212,62 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
       }
   }
 
+  private fun runSearch(searchText: String) {
+    val trimmed = searchText.trim()
+    if (trimmed.isEmpty()) {
+      _queryState.value = QueryUiState.Error(searchText, QueryError.EMPTY_QUERY)
+      return
+    }
+    val requestId = ++searchRequestId
+    _searchFailed.value = false
+    _searching.value = true
+    Log.d(LOG_TAG, "search searchText=\"$trimmed\"")
+    queryJob =
+      viewModelScope.launch {
+        val searchStart = SystemClock.elapsedRealtime()
+        var failed = false
+        val results =
+          try {
+            searchRepository.search(trimmed)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Throwable) {
+            Log.e(LOG_TAG, "Photo search failed", e)
+            failed = true
+            emptyList()
+          }
+        if (requestId == searchRequestId) {
+          _searchResults.value = results
+          _searchedQuery.value = trimmed
+          _searchFailed.value = failed
+          _searching.value = false
+        }
+        Log.d(
+          LOG_TAG,
+          "search resultCount=${results.size} failed=$failed searchMillis=${SystemClock.elapsedRealtime() - searchStart}",
+        )
+      }
+  }
+
   fun clearQueryState() {
     queryJob?.cancel()
     queryJob = null
     _queryState.value = QueryUiState.Idle
+    resetSearchState()
+    // A finished pipeline (or an error) is reported once and then reset so the
+    // screen looks like the app was just opened.
+    if (_state.value !is VoiceUiState.Recording) {
+      _state.value = VoiceUiState.Idle
+    }
+  }
+
+  /** Invalidates any in-flight search and clears the published search state. */
+  private fun resetSearchState() {
+    searchRequestId += 1
+    _searching.value = false
+    _searchFailed.value = false
+    _searchResults.value = emptyList()
+    _searchedQuery.value = null
   }
 
   private fun mapQueryError(error: Throwable): QueryError =
@@ -216,6 +285,7 @@ class VoiceViewModel(application: Application) : AndroidViewModel(application) {
     queryJob?.cancel()
     queryParser.release()
     engine.close()
+    searchRepository.close()
     super.onCleared()
   }
 }

@@ -138,10 +138,13 @@ class MobileClipTokenizer(tokenizerFile: File) {
     private const val UNKNOWN_TOKEN_ID = 49407
     private const val END_OF_WORD_SUFFIX = "</w>"
 
+    // Note: no (?U) flag here — it is rejected by the ICU regex engine that
+    // java.util.regex delegates to on Android 13+, and the CLIP tokenizer spec
+    // requires these alternatives to be greedy anyway.
     private val TOKEN_PATTERN =
-      Regex("(?U)'s|'t|'re|'ve|'m|'ll|'d|[\\p{L}]+|[\\p{N}]|[^\\s\\p{L}\\p{N}]+")
+      Regex("'s|'t|'re|'ve|'m|'ll|'d|[\\p{L}]+|[\\p{N}]|[^\\s\\p{L}\\p{N}]+")
 
-    private val WHITESPACE_PATTERN = Regex("(?U)\\s+")
+    private val WHITESPACE_PATTERN = Regex("\\s+")
 
     private fun buildByteEncoder(): CharArray {
       val byteValues = ArrayList<Int>(256)

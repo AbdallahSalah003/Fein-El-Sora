@@ -3,6 +3,7 @@ package com.example.feinelsora.ui.main
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,17 +21,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,9 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,8 +48,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.feinelsora.R
-import com.example.feinelsora.data.MockPhoto
-import com.example.feinelsora.data.MockPhotos
+import com.example.feinelsora.data.SearchPhoto
 import com.example.feinelsora.index.IndexingViewModel
 import com.example.feinelsora.index.PhotoPermissions
 import com.example.feinelsora.speech.QueryError
@@ -62,7 +57,6 @@ import com.example.feinelsora.speech.VoiceError
 import com.example.feinelsora.speech.VoiceUiState
 import com.example.feinelsora.speech.VoiceViewModel
 import com.example.feinelsora.ui.theme.FeinElSoraTheme
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -72,13 +66,14 @@ fun MainScreen(
   indexingViewModel: IndexingViewModel = viewModel(),
 ) {
   var query by rememberSaveable { mutableStateOf("") }
-  var submittedQuery by rememberSaveable { mutableStateOf<String?>(null) }
-  var isSearching by remember { mutableStateOf(false) }
-  var searchRequest by remember { mutableIntStateOf(0) }
-  var previewPhoto by remember { mutableStateOf<MockPhoto?>(null) }
+  var previewPhoto by remember { mutableStateOf<SearchPhoto?>(null) }
 
   val voiceState by voiceViewModel.state.collectAsStateWithLifecycle()
   val queryState by voiceViewModel.queryState.collectAsStateWithLifecycle()
+  val searchResults by voiceViewModel.searchResults.collectAsStateWithLifecycle()
+  val searchedQuery by voiceViewModel.searchedQuery.collectAsStateWithLifecycle()
+  val isSearching by voiceViewModel.searching.collectAsStateWithLifecycle()
+  val searchFailed by voiceViewModel.searchFailed.collectAsStateWithLifecycle()
   val indexingState by indexingViewModel.state.collectAsStateWithLifecycle()
   val photoAccess by indexingViewModel.photoAccess.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -110,11 +105,11 @@ fun MainScreen(
   val isDockBusy =
     voiceState is VoiceUiState.RequestingPermission ||
       voiceState is VoiceUiState.PreparingModel
+  // Pipeline statuses are only shown in the SearchStatusBox, so the dock only
+  // keeps the recording hint.
   val dockHint =
     when (voiceState) {
       VoiceUiState.Recording -> stringResource(R.string.listening)
-      VoiceUiState.RequestingPermission -> stringResource(R.string.voice_requesting_permission)
-      VoiceUiState.PreparingModel -> stringResource(R.string.voice_preparing_model)
       VoiceUiState.Transcribing,
       VoiceUiState.ParsingQuery -> ""
       else -> stringResource(R.string.voice_hint)
@@ -126,44 +121,13 @@ fun MainScreen(
     focusManager.clearFocus()
     keyboardController?.hide()
     query = ""
-    submittedQuery = trimmed
-    isSearching = true
-    searchRequest += 1
     voiceViewModel.parseTextQuery(trimmed)
   }
 
   fun clearSearch() {
     query = ""
-    submittedQuery = null
-    isSearching = false
-    searchRequest = 0
     voiceViewModel.clearQueryState()
   }
-
-  LaunchedEffect(searchRequest) {
-    if (searchRequest > 0) {
-      delay(900)
-      isSearching = false
-    }
-  }
-
-  LaunchedEffect(queryState) {
-    val parsed = queryState as? QueryUiState.Parsed ?: return@LaunchedEffect
-    if (submittedQuery != parsed.input) {
-      submittedQuery = parsed.input
-      isSearching = true
-      searchRequest += 1
-    }
-  }
-
-  val isShowingResults = submittedQuery != null
-  val photos = if (isShowingResults && !isSearching) MockPhotos.searchResults else emptyList()
-  val countLabel =
-    if (isShowingResults && !isSearching) {
-      pluralStringResource(R.plurals.match_count, photos.size, photos.size)
-    } else {
-      null
-    }
 
   Column(
     modifier =
@@ -175,53 +139,46 @@ fun MainScreen(
     AppHeader(
       modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)
     )
+    // Screen 2 (title → results) is shown only once the search has finished,
+    // whether it produced a list of matches, "no matching photos", or a failed
+    // search. While the query is still being processed, screen 1 stays up and
+    // also shows pipeline errors.
+    val showResults = !isSearching && (searchedQuery != null || searchFailed)
+    // Leaving screen 2 resets everything, so screen 1 looks freshly opened.
+    // (Back while the photo preview is open is consumed by the dialog.)
+    BackHandler(enabled = showResults) { voiceViewModel.clearQueryState() }
     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-      if (isShowingResults) {
+      if (showResults) {
         PhotoGrid(
-          photos = photos,
+          photos = if (searchFailed) emptyList() else searchResults,
           onPhotoClick = { previewPhoto = it },
           modifier = Modifier.fillMaxSize(),
         ) {
-          if (voiceState !is VoiceUiState.Idle && voiceState !is VoiceUiState.Recording) {
+          if (searchFailed) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-              VoiceStatusPanel(state = voiceState, modifier = Modifier.fillMaxWidth())
+              SearchEmptyMessage(text = stringResource(R.string.search_failed))
             }
-          }
-          if (queryState !is QueryUiState.Idle) {
+          } else if (searchResults.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-              QueryStatusPanel(state = queryState, modifier = Modifier.fillMaxWidth())
+              SearchEmptyMessage(
+                text =
+                  if (indexingState.indexedCount <= 0) {
+                    stringResource(R.string.search_no_indexed_photos)
+                  } else {
+                    stringResource(R.string.search_no_matches)
+                  },
+              )
             }
-          }
-          item(span = { GridItemSpan(maxLineSpan) }) {
-            IndexingStatusPanel(
-              state = indexingState,
-              photoAccess = photoAccess,
-              onRequestPermission = requestPhotoPermission,
-              onStartIndexing = { indexingViewModel.startIndexing() },
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
-          item(span = { GridItemSpan(maxLineSpan) }) {
-            ResultsHeader(
-              title = stringResource(R.string.search_results),
-              submittedQuery = submittedQuery,
-              countLabel = countLabel,
-            )
-          }
-          if (isSearching) {
-            item(span = { GridItemSpan(maxLineSpan) }) { SearchLoading() }
           }
         }
       } else {
-        Box(
-          modifier =
-            Modifier.fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(horizontal = 28.dp, vertical = 12.dp),
-          contentAlignment = Alignment.Center,
-        ) {
+        // Screen 1: the slogan, the photo index box and the reserved status
+        // slot are centered as one block between the title and the dock. The
+        // slot reserves the status box height even while hidden, so nothing
+        // moves when a status starts or ends.
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
           ) {
@@ -233,12 +190,22 @@ fun MainScreen(
               onStartIndexing = { indexingViewModel.startIndexing() },
               modifier = Modifier.fillMaxWidth(),
             )
-            VoiceStatusPanel(state = voiceState, modifier = Modifier.fillMaxWidth())
-            QueryStatusPanel(state = queryState, modifier = Modifier.fillMaxWidth())
+            Box(
+              modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              SearchStatusBox(
+                voiceState = voiceState,
+                queryState = queryState,
+                isSearching = isSearching,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
           }
         }
       }
     }
+
     SearchDock(
       query = query,
       onQueryChange = { query = it },
@@ -246,7 +213,7 @@ fun MainScreen(
       isBusy = isDockBusy,
       hint = dockHint,
       micEnabled = !isVoiceBusy,
-      showClearButton = submittedQuery != null,
+      showClearButton = isSearching || showResults,
       isSearching = isSearching,
       onMicClick = {
         when (voiceState) {
@@ -316,147 +283,68 @@ fun OfflineMessage(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VoiceStatusPanel(state: VoiceUiState, modifier: Modifier = Modifier) {
-  when (state) {
-    VoiceUiState.Idle,
-    VoiceUiState.Recording -> Unit
-    VoiceUiState.RequestingPermission ->
-      VoiceLoadingPanel(
-        text = stringResource(R.string.voice_requesting_permission),
-        modifier = modifier,
-      )
-    VoiceUiState.PreparingModel ->
-      VoiceLoadingPanel(
-        text = stringResource(R.string.voice_preparing_model),
-        modifier = modifier,
-      )
-    VoiceUiState.Transcribing ->
-      VoiceLoadingPanel(
-        text = stringResource(R.string.voice_transcribing),
-        modifier = modifier,
-      )
-    VoiceUiState.ParsingQuery -> Unit
-    is VoiceUiState.Completed -> {
-      Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-      ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = stringResource(R.string.voice_transcription_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = state.text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          Text(
-            text =
-              stringResource(
-                R.string.voice_transcription_timing,
-                state.inferenceMillis / 1000f,
-                state.audioMillis / 1000f,
-                state.threadCount,
-              ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          if (state.modelLoadMillis >= 100L) {
-            Text(
-              text =
-                stringResource(
-                  R.string.voice_model_load_timing,
-                  state.modelLoadMillis / 1000f,
-                ),
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      }
+fun SearchStatusBox(
+  voiceState: VoiceUiState,
+  queryState: QueryUiState,
+  isSearching: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  // Exactly one active status at a time: a search is only kicked off after the
+  // parsing step completes.
+  val (content, isError) =
+    when {
+      voiceState is VoiceUiState.RequestingPermission ->
+        stringResource(R.string.voice_requesting_permission) to false
+      voiceState is VoiceUiState.PreparingModel ->
+        stringResource(R.string.voice_preparing_model) to false
+      voiceState is VoiceUiState.Transcribing ->
+        stringResource(R.string.voice_transcribing) to false
+      voiceState is VoiceUiState.ParsingQuery ->
+        stringResource(R.string.query_parsing) to false
+      queryState is QueryUiState.Parsing ->
+        stringResource(R.string.query_parsing) to false
+      isSearching -> stringResource(R.string.searching) to false
+      voiceState is VoiceUiState.Error ->
+        stringResource(errorMessageForStatus(voiceState.error)) to true
+      queryState is QueryUiState.Error ->
+        stringResource(queryErrorMessageRes(queryState.error)) to true
+      else -> return
     }
-    is VoiceUiState.Error -> {
-      Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-      ) {
-        Text(
-          text = stringResource(errorMessageRes(state.error)),
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(20.dp),
+    color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+    contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+    border =
+      if (isError) {
+        null
+      } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
+      },
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      if (!isError) {
+        CircularProgressIndicator(
+          modifier = Modifier.size(18.dp),
+          strokeWidth = 2.dp,
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.outlineVariant,
         )
       }
-    }
-  }
-}
-
-@Composable
-fun QueryStatusPanel(state: QueryUiState, modifier: Modifier = Modifier) {
-  when (state) {
-    QueryUiState.Idle -> Unit
-    is QueryUiState.Parsing ->
-      VoiceLoadingPanel(
-        text = stringResource(R.string.query_parsing),
-        modifier = modifier,
+      Text(
+        text = content,
+        style = MaterialTheme.typography.bodyMedium,
+        color =
+          if (isError) {
+            MaterialTheme.colorScheme.onErrorContainer
+          } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+          },
       )
-    is QueryUiState.Parsed -> {
-      Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-      ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(
-            text = stringResource(R.string.query_parsed_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = state.searchText,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          Text(
-            text =
-              stringResource(
-                R.string.query_parsed_timing,
-                state.parseMillis / 1000f,
-                state.threadCount,
-              ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-    }
-    is QueryUiState.Error -> {
-      Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-      ) {
-        Text(
-          text = stringResource(queryErrorMessageRes(state.error)),
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-        )
-      }
     }
   }
 }
@@ -470,35 +358,7 @@ private fun queryErrorMessageRes(error: QueryError): Int =
     QueryError.EMPTY_QUERY -> R.string.query_error_empty_query
   }
 
-@Composable
-private fun VoiceLoadingPanel(text: String, modifier: Modifier = Modifier) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(20.dp),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      CircularProgressIndicator(
-        modifier = Modifier.size(18.dp),
-        strokeWidth = 2.dp,
-        color = MaterialTheme.colorScheme.primary,
-        trackColor = MaterialTheme.colorScheme.outlineVariant,
-      )
-      Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-  }
-}
-
-private fun errorMessageRes(error: VoiceError): Int =
+private fun errorMessageForStatus(error: VoiceError): Int =
   when (error) {
     VoiceError.PERMISSION_DENIED -> R.string.voice_error_permission_denied
     VoiceError.RECORDING_FAILED -> R.string.voice_error_recording_failed
@@ -508,71 +368,19 @@ private fun errorMessageRes(error: VoiceError): Int =
   }
 
 @Composable
-fun ResultsHeader(
-  title: String,
-  submittedQuery: String?,
-  countLabel: String?,
-  modifier: Modifier = Modifier,
-) {
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onBackground,
-      )
-      if (countLabel != null) {
-        Text(
-          text = countLabel,
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-    if (submittedQuery != null) {
-      Text(
-        text = stringResource(R.string.results_for, submittedQuery),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
-
-@Composable
-fun SearchLoading(modifier: Modifier = Modifier) {
+private fun SearchEmptyMessage(text: String, modifier: Modifier = Modifier) {
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(20.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      CircularProgressIndicator(
-        modifier = Modifier.size(20.dp),
-        strokeWidth = 2.5.dp,
-        color = MaterialTheme.colorScheme.primary,
-        trackColor = MaterialTheme.colorScheme.outlineVariant,
-      )
-      Text(
-        text = stringResource(R.string.searching),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
+    Text(
+      text = text,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+    )
   }
 }
 

@@ -3,16 +3,15 @@ package com.example.feinelsora.ui.main
 import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.feinelsora.ui.theme.FeinElSoraTheme
@@ -39,11 +38,7 @@ class MainScreenTest {
   fun header_andOfflineMessage_areDisplayed() {
     composeTestRule.onNodeWithText("Fein El Sora").assertIsDisplayed()
     composeTestRule.onNodeWithText("Your photos stay on your phone.").assertExists()
-    composeTestRule.onNodeWithText("Works Offline").assertDoesNotExist()
-    composeTestRule.onNodeWithText("100% ON-DEVICE").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Your Memories").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Photo index").assertExists()
-    composeTestRule.onNodeWithContentDescription("Sunset fishing at the lake").assertDoesNotExist()
+    composeTestRule.onNodeWithContentDescription("Start voice search").assertExists()
   }
 
   @Test
@@ -62,48 +57,46 @@ class MainScreenTest {
   }
 
   @Test
-  fun search_showsResultsAndOriginalQuery() {
+  fun search_swapsHomeForResultsViewAndShowsStatusBox() {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
     composeTestRule.onNodeWithContentDescription("Search").performClick()
 
-    composeTestRule.onNodeWithText("Search Results").assertExists()
-    composeTestRule.onNodeWithText("Results for “fishing trip”").assertExists()
-    composeTestRule.onNodeWithText("Fishing trip").assertDoesNotExist()
-    composeTestRule.onNodeWithText("2025").assertDoesNotExist()
+    // The results view replaces the home view: the offline message is gone
+    // while the grid (title "Fein El Sora" stays) is showing.
+    composeTestRule.onNodeWithText("Your photos stay on your phone.").assertDoesNotExist()
 
-    composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
+    // The text query goes through Gemma and the MobileCLIP text encoder, which can
+    // take a while on the first run because both models are loaded. While the
+    // pipeline runs, the single status box shows "Searching your memories…"
+    composeTestRule.onNodeWithText("Searching your memories…").assertExists()
+    composeTestRule.waitUntil(timeoutMillis = 180_000) {
+      composeTestRule.onAllNodesWithText("Searching your memories…").fetchSemanticsNodes().isEmpty()
     }
+    // The pipeline must always end in a terminal, non-crashing state: matches in
+    // the grid, a "no matches" / "no index" empty message, or a failed search.
+    val finished =
+      composeTestRule.onAllNodesWithText("No photos are indexed yet", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+        composeTestRule
+          .onAllNodesWithText("No photos match this search", substring = true)
+          .fetchSemanticsNodes()
+          .isNotEmpty() ||
+        composeTestRule.onAllNodesWithText("The search failed", substring = true).fetchSemanticsNodes().isNotEmpty()
+    check(finished) { "Search finished without leaving a terminal state" }
   }
 
   @Test
-  fun clearSearch_returnsToOfflineMessage() {
+  fun clearSearch_returnsToHomeView() {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
     composeTestRule.onNodeWithContentDescription("Search").performClick()
-    composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
-    }
+    composeTestRule.onNodeWithText("Your photos stay on your phone.").assertDoesNotExist()
 
     composeTestRule.onNodeWithContentDescription("Clear search").performClick()
     composeTestRule.onNodeWithText("Your photos stay on your phone.").assertExists()
-    composeTestRule.onNodeWithText("Search Results").assertDoesNotExist()
   }
 
   @Test
-  fun photoPreview_opensAndCloses() {
-    composeTestRule.onNode(hasSetTextAction()).performTextInput("fishing trip")
+  fun emptyQuery_doesNothing() {
     composeTestRule.onNodeWithContentDescription("Search").performClick()
-    composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithText("6 matches").fetchSemanticsNodes().isNotEmpty()
-    }
-
-    composeTestRule
-      .onNode(hasScrollAction())
-      .performScrollToNode(hasContentDescription("Sunset fishing at the lake"))
-    composeTestRule.onNodeWithContentDescription("Sunset fishing at the lake").performClick()
-
-    composeTestRule.onNodeWithContentDescription("Close preview").assertExists()
-    composeTestRule.onNodeWithContentDescription("Close preview").performClick()
-    composeTestRule.onNodeWithContentDescription("Close preview").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Your photos stay on your phone.").assertExists()
   }
 }

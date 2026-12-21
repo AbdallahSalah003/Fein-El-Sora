@@ -9,14 +9,10 @@
     <string name="stop_voice_search">Stop voice search</string>
     <string name="voice_hint">Tap the mic and describe the photo</string>
     <string name="listening">Listening… tap the mic to stop</string>
-    <string name="search_results">Search Results</string>
-    <string name="results_for">Results for “%1$s”</string>
     <string name="searching">Searching your memories…</string>
-    <plurals name="match_count">
-        <item quantity="one">%1$d match</item>
-        <item quantity="other">%1$d matches</item>
-    </plurals>
-    <string name="remove_filter">Remove %1$s</string>
+    <string name="search_no_indexed_photos">No photos are indexed yet. Index your photos below, then search again.</string>
+    <string name="search_no_matches">No photos match this search.</string>
+    <string name="search_failed">The search failed. Please try again.</string>
     <string name="close_preview">Close preview</string>
     <string name="voice_requesting_permission">Waiting for microphone permission…</string>
     <string name="voice_preparing_model">Preparing the speech model…</string>

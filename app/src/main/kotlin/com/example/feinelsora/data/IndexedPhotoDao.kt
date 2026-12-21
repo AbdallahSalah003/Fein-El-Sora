@@ -15,6 +15,14 @@ data class IndexedPhotoMetadata(
   @ColumnInfo(name = "size") val size: Long,
 )
 
+data class IndexedPhotoEmbedding(
+  @ColumnInfo(name = "volume_name") val volumeName: String,
+  @ColumnInfo(name = "media_id") val mediaId: Long,
+  @ColumnInfo(name = "content_uri") val contentUri: String,
+  @ColumnInfo(name = "date_modified") val dateModified: Long,
+  @ColumnInfo(name = "embedding") val embedding: ByteArray,
+)
+
 @Dao
 abstract class IndexedPhotoDao {
   @Query(
@@ -22,6 +30,12 @@ abstract class IndexedPhotoDao {
       "FROM indexed_photos WHERE model_version = :modelVersion"
   )
   abstract suspend fun getMetadataForModel(modelVersion: String): List<IndexedPhotoMetadata>
+
+  @Query(
+    "SELECT volume_name, media_id, content_uri, date_modified, embedding " +
+      "FROM indexed_photos WHERE model_version = :modelVersion"
+  )
+  abstract suspend fun getEmbeddingsForModel(modelVersion: String): List<IndexedPhotoEmbedding>
 
   @Query(
     "SELECT COUNT(*) FROM indexed_photos WHERE model_version = :modelVersion"
