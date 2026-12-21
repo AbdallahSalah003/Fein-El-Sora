@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -268,15 +270,28 @@ fun MainScreen(
 
 @Composable
 fun AppHeader(modifier: Modifier = Modifier) {
-  Text(
-    text = stringResource(R.string.app_name),
-    style = MaterialTheme.typography.headlineSmall,
-    color = MaterialTheme.colorScheme.onBackground,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
+  Row(
     modifier = modifier.fillMaxWidth(),
-  )
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Image(
+      painter = painterResource(R.mipmap.ic_launcher),
+      contentDescription = null,
+      modifier = Modifier.size(AppHeaderLogoSize),
+    )
+    Text(
+      text = stringResource(R.string.app_name),
+      style = MaterialTheme.typography.headlineSmall,
+      color = MaterialTheme.colorScheme.onBackground,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
 }
+
+// The same height as the title: headlineSmall's 30sp line height.
+private val AppHeaderLogoSize = 30.dp
 
 @Composable
 fun OfflineMessage(modifier: Modifier = Modifier) {
