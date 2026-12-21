@@ -35,7 +35,7 @@ fun IndexingStatusPanel(
   state: IndexingState,
   photoAccess: PhotoAccess,
   onRequestPermission: () -> Unit,
-  onStartIndexing: () -> Unit,
+  onRetry: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   Surface(
@@ -78,7 +78,7 @@ fun IndexingStatusPanel(
             state = state,
             photoAccess = photoAccess,
             onRequestPermission = onRequestPermission,
-            onStartIndexing = onStartIndexing,
+            onRetry = onRetry,
           )
         }
       }
@@ -91,7 +91,7 @@ private fun IndexingStateContent(
   state: IndexingState,
   photoAccess: PhotoAccess,
   onRequestPermission: () -> Unit,
-  onStartIndexing: () -> Unit,
+  onRetry: () -> Unit,
 ) {
   when (state.phase) {
     IndexingPhase.IDLE -> {
@@ -104,39 +104,25 @@ private fun IndexingStateContent(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      IndexingActions(
-        photoAccess = photoAccess,
-        primaryLabel =
-          stringResource(
-            if (state.indexedCount > 0) R.string.indexing_check_new else R.string.indexing_start
-          ),
-        onPrimary = onStartIndexing,
-        onRequestPermission = onRequestPermission,
-      )
+      SearchReadyHint()
+      if (photoAccess == PhotoAccess.PARTIAL) {
+        OutlinedButton(onClick = onRequestPermission, modifier = Modifier.fillMaxWidth()) {
+          Text(text = stringResource(R.string.indexing_allow_more_photos))
+        }
+      }
     }
     IndexingPhase.SCANNING -> {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(16.dp),
-          strokeWidth = 2.dp,
-          color = MaterialTheme.colorScheme.primary,
-          trackColor = MaterialTheme.colorScheme.outlineVariant,
-        )
-        Text(
-          text = stringResource(R.string.indexing_scanning),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
+      Text(
+        text = stringResource(R.string.indexing_scanning_auto),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
     IndexingPhase.INDEXING -> {
       Text(
         text =
           stringResource(
-            R.string.indexing_progress,
+            R.string.indexing_progress_auto,
             state.processedCount.coerceAtMost(state.totalCount),
             state.totalCount,
           ),
@@ -164,19 +150,14 @@ private fun IndexingStateContent(
       if (state.failedCount > 0) {
         IndexingSkippedText(state.failedCount)
       }
-      IndexingActions(
-        photoAccess = photoAccess,
-        primaryLabel = stringResource(R.string.indexing_check_new),
-        onPrimary = onStartIndexing,
-        onRequestPermission = onRequestPermission,
-      )
+      SearchReadyHint()
+      if (photoAccess == PhotoAccess.PARTIAL) {
+        OutlinedButton(onClick = onRequestPermission, modifier = Modifier.fillMaxWidth()) {
+          Text(text = stringResource(R.string.indexing_allow_more_photos))
+        }
+      }
     }
     IndexingPhase.PAUSED -> {
-      Text(
-        text = stringResource(R.string.indexing_paused),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
       Text(
         text =
           stringResource(
@@ -189,11 +170,10 @@ private fun IndexingStateContent(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      IndexingActions(
-        photoAccess = photoAccess,
-        primaryLabel = stringResource(R.string.indexing_resume),
-        onPrimary = onStartIndexing,
-        onRequestPermission = onRequestPermission,
+      Text(
+        text = stringResource(R.string.indexing_paused_resume),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
     IndexingPhase.ERROR -> {
@@ -202,12 +182,9 @@ private fun IndexingStateContent(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
       )
-      IndexingActions(
-        photoAccess = photoAccess,
-        primaryLabel = stringResource(R.string.indexing_retry),
-        onPrimary = onStartIndexing,
-        onRequestPermission = onRequestPermission,
-      )
+      Button(onClick = onRetry) {
+        Text(text = stringResource(R.string.indexing_retry))
+      }
     }
   }
 }
@@ -231,29 +208,12 @@ private fun IndexingSkippedText(failedCount: Int) {
 }
 
 @Composable
-private fun IndexingActions(
-  photoAccess: PhotoAccess,
-  primaryLabel: String,
-  onPrimary: () -> Unit,
-  onRequestPermission: () -> Unit,
-) {
-  if (photoAccess == PhotoAccess.PARTIAL) {
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      OutlinedButton(onClick = onRequestPermission, modifier = Modifier.fillMaxWidth()) {
-        Text(text = stringResource(R.string.indexing_allow_more_photos))
-      }
-      Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth()) {
-        Text(text = primaryLabel)
-      }
-    }
-  } else {
-    Button(onClick = onPrimary) {
-      Text(text = primaryLabel)
-    }
-  }
+private fun SearchReadyHint() {
+  Text(
+    text = stringResource(R.string.indexing_search_ready),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
 }
 
 private fun indexingErrorMessageRes(error: IndexingError?): Int =

@@ -49,7 +49,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.feinelsora.R
 import com.example.feinelsora.data.SearchPhoto
+import com.example.feinelsora.index.IndexingPhase
 import com.example.feinelsora.index.IndexingViewModel
+import com.example.feinelsora.index.PhotoAccess
 import com.example.feinelsora.index.PhotoPermissions
 import com.example.feinelsora.speech.QueryError
 import com.example.feinelsora.speech.QueryUiState
@@ -139,11 +141,26 @@ fun MainScreen(
     AppHeader(
       modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp)
     )
+    // The automatic photo check (new photos in, deleted photos out) gates the
+    // search: while the check or the work it triggered is running — or when it
+    // ended in an error — the dock is disabled on screen 1 and screen 2 is
+    // never shown. With no photo permission nothing is being checked, so the
+    // panel simply asks for the permission.
+    val indexBusy =
+      when (indexingState.phase) {
+        IndexingPhase.IDLE ->
+          photoAccess != PhotoAccess.NONE && indexingViewModel.isAutoCheckActive()
+        IndexingPhase.SCANNING,
+        IndexingPhase.INDEXING,
+        IndexingPhase.PAUSED,
+        IndexingPhase.ERROR -> true
+        IndexingPhase.COMPLETED -> false
+      }
     // Screen 2 (title → results) is shown only once the search has finished,
     // whether it produced a list of matches, "no matching photos", or a failed
     // search. While the query is still being processed, screen 1 stays up and
     // also shows pipeline errors.
-    val showResults = !isSearching && (searchedQuery != null || searchFailed)
+    val showResults = !indexBusy && !isSearching && (searchedQuery != null || searchFailed)
     // Leaving screen 2 resets everything, so screen 1 looks freshly opened.
     // (Back while the photo preview is open is consumed by the dialog.)
     BackHandler(enabled = showResults) { voiceViewModel.clearQueryState() }
@@ -187,7 +204,7 @@ fun MainScreen(
               state = indexingState,
               photoAccess = photoAccess,
               onRequestPermission = requestPhotoPermission,
-              onStartIndexing = { indexingViewModel.startIndexing() },
+              onRetry = { indexingViewModel.retryAutoCheck() },
               modifier = Modifier.fillMaxWidth(),
             )
             Box(
@@ -209,6 +226,7 @@ fun MainScreen(
     SearchDock(
       query = query,
       onQueryChange = { query = it },
+      enabled = !indexBusy,
       isRecording = isRecording,
       isBusy = isDockBusy,
       hint = dockHint,

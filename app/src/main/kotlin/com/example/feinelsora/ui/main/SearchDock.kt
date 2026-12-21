@@ -42,6 +42,7 @@ import com.example.feinelsora.R
 fun SearchDock(
   query: String,
   onQueryChange: (String) -> Unit,
+  enabled: Boolean = true,
   isRecording: Boolean,
   isBusy: Boolean,
   hint: String,
@@ -65,18 +66,27 @@ fun SearchDock(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      if (hint.isNotEmpty()) {
+      // While the launch photo check is running the dock is disabled; a short
+      // note explains why instead of the usual hints.
+      if (enabled && hint.isNotEmpty()) {
         DockHint(isRecording = isRecording, isBusy = isBusy, hint = hint)
+      } else if (!enabled) {
+        DockHint(isRecording = false, isBusy = false, hint = stringResource(R.string.dock_preparing))
       }
       FallbackSearchBar(
         query = query,
         onQueryChange = onQueryChange,
+        enabled = enabled,
         isSearching = isSearching,
         showClearButton = showClearButton,
         onClearClick = onClearClick,
         onSubmit = onSubmit,
       )
-      MicrophoneButton(isRecording = isRecording, enabled = micEnabled, onClick = onMicClick)
+      MicrophoneButton(
+        isRecording = isRecording,
+        enabled = enabled && micEnabled,
+        onClick = onMicClick,
+      )
     }
   }
 }
@@ -137,6 +147,7 @@ private fun DockHint(
 fun FallbackSearchBar(
   query: String,
   onQueryChange: (String) -> Unit,
+  enabled: Boolean = true,
   isSearching: Boolean,
   showClearButton: Boolean = false,
   onClearClick: () -> Unit,
@@ -145,6 +156,7 @@ fun FallbackSearchBar(
 ) {
   OutlinedTextField(
     value = query,
+    enabled = enabled,
     onValueChange = onQueryChange,
     modifier = modifier.fillMaxWidth(),
     placeholder = {
