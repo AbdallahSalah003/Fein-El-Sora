@@ -42,7 +42,7 @@ class MainScreenTest {
     composeTestRule.onNodeWithText("Works Offline").assertDoesNotExist()
     composeTestRule.onNodeWithText("100% ON-DEVICE").assertDoesNotExist()
     composeTestRule.onNodeWithText("Your Memories").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Indexed", substring = true).assertDoesNotExist()
+    composeTestRule.onNodeWithText("Photo index").assertExists()
     composeTestRule.onNodeWithContentDescription("Sunset fishing at the lake").assertDoesNotExist()
   }
 

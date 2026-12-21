@@ -54,6 +54,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.feinelsora.R
 import com.example.feinelsora.data.MockPhoto
 import com.example.feinelsora.data.MockPhotos
+import com.example.feinelsora.index.IndexingViewModel
+import com.example.feinelsora.index.PhotoPermissions
 import com.example.feinelsora.speech.QueryError
 import com.example.feinelsora.speech.QueryUiState
 import com.example.feinelsora.speech.VoiceError
@@ -67,6 +69,7 @@ import kotlinx.coroutines.delay
 fun MainScreen(
   modifier: Modifier = Modifier,
   voiceViewModel: VoiceViewModel = viewModel(),
+  indexingViewModel: IndexingViewModel = viewModel(),
 ) {
   var query by rememberSaveable { mutableStateOf("") }
   var submittedQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,6 +79,8 @@ fun MainScreen(
 
   val voiceState by voiceViewModel.state.collectAsStateWithLifecycle()
   val queryState by voiceViewModel.queryState.collectAsStateWithLifecycle()
+  val indexingState by indexingViewModel.state.collectAsStateWithLifecycle()
+  val photoAccess by indexingViewModel.photoAccess.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
@@ -88,6 +93,13 @@ fun MainScreen(
         voiceViewModel.onPermissionDenied()
       }
     }
+  val photoPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      indexingViewModel.onPermissionResult()
+    }
+  val requestPhotoPermission = {
+    photoPermissionLauncher.launch(PhotoPermissions.permissionsToRequest())
+  }
 
   val isRecording = voiceState is VoiceUiState.Recording
   val isVoiceBusy =
@@ -181,6 +193,15 @@ fun MainScreen(
             }
           }
           item(span = { GridItemSpan(maxLineSpan) }) {
+            IndexingStatusPanel(
+              state = indexingState,
+              photoAccess = photoAccess,
+              onRequestPermission = requestPhotoPermission,
+              onStartIndexing = { indexingViewModel.startIndexing() },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          item(span = { GridItemSpan(maxLineSpan) }) {
             ResultsHeader(
               title = stringResource(R.string.search_results),
               submittedQuery = submittedQuery,
@@ -205,6 +226,13 @@ fun MainScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
           ) {
             OfflineMessage()
+            IndexingStatusPanel(
+              state = indexingState,
+              photoAccess = photoAccess,
+              onRequestPermission = requestPhotoPermission,
+              onStartIndexing = { indexingViewModel.startIndexing() },
+              modifier = Modifier.fillMaxWidth(),
+            )
             VoiceStatusPanel(state = voiceState, modifier = Modifier.fillMaxWidth())
             QueryStatusPanel(state = queryState, modifier = Modifier.fillMaxWidth())
           }

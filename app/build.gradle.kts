@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.ksp)
 }
 
 android {
@@ -40,7 +41,7 @@ android {
   }
 
   androidResources {
-    noCompress += listOf("bin", "gguf")
+    noCompress += listOf("bin", "gguf", "onnx", "data", "json")
   }
 
   buildTypes {
@@ -90,6 +91,13 @@ dependencies {
   // Arch Components
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+  // On-device embedding and background indexing
+  implementation(libs.onnxruntime.android)
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.room.ktx)
+  ksp(libs.androidx.room.compiler)
+  implementation(libs.androidx.work.runtime.ktx)
 
   // Compose
   implementation(libs.androidx.compose.ui)

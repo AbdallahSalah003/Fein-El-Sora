@@ -37,4 +37,38 @@
     <string name="voice_error_model_missing">The speech model is missing from the app.</string>
     <string name="voice_error_model_load_failed">Couldn\'t load the speech model.</string>
     <string name="voice_error_transcription_failed">Transcription failed. Please try again.</string>
+
+    <string name="indexing_title">Photo index</string>
+    <string name="indexing_idle">Build your offline photo index to search your photos by meaning.</string>
+    <string name="indexing_permission_missing">Allow photo access to build your on-device photo index. Photos never leave your phone.</string>
+    <string name="indexing_allow_photos">Allow photo access</string>
+    <string name="indexing_allow_more_photos">Allow more photos</string>
+    <string name="indexing_partial_access">You\'ve allowed access to selected photos. Only those photos can be indexed.</string>
+    <string name="indexing_start">Index photos</string>
+    <string name="indexing_check_new">Check for new photos</string>
+    <string name="indexing_scanning">Scanning your photos…</string>
+    <string name="indexing_progress">Indexing photos… %1$d of %2$d</string>
+    <string name="indexing_paused">Indexing paused to protect your device.</string>
+    <string name="indexing_paused_thermal">Your phone is warm. Indexing will resume when it cools down.</string>
+    <string name="indexing_paused_battery">Battery is low. Connect your charger to resume indexing.</string>
+    <string name="indexing_resume">Resume</string>
+    <string name="indexing_retry">Try again</string>
+    <string name="indexing_error_model_missing">The photo indexing model is missing from the app.</string>
+    <string name="indexing_error_model_load_failed">Couldn\'t load the photo indexing model.</string>
+    <string name="indexing_error_scan_failed">Couldn\'t scan your photos.</string>
+    <string name="indexing_error_database_failed">Couldn\'t save the photo index.</string>
+    <string name="indexing_error_indexing_failed">Couldn\'t index your photos.</string>
+    <plurals name="indexing_completed_count">
+        <item quantity="one">Indexed %1$d photo</item>
+        <item quantity="other">Indexed %1$d photos</item>
+    </plurals>
+    <plurals name="indexing_skipped_count">
+        <item quantity="one">Skipped %1$d unreadable photo</item>
+        <item quantity="other">Skipped %1$d unreadable photos</item>
+    </plurals>
+    <string name="indexing_notification_channel">Photo indexing</string>
+    <string name="indexing_notification_title">Photo indexing</string>
+    <string name="indexing_notification_scanning">Scanning your photos…</string>
+    <string name="indexing_notification_progress">Indexing %1$d of %2$d photos</string>
+    <string name="indexing_notification_paused">Indexing paused</string>
 </resources>
