@@ -50,7 +50,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.feinelsora.R
-import com.example.feinelsora.data.SearchPhoto
 import com.example.feinelsora.index.IndexingPhase
 import com.example.feinelsora.index.IndexingViewModel
 import com.example.feinelsora.index.PhotoAccess
@@ -70,7 +69,7 @@ fun MainScreen(
   indexingViewModel: IndexingViewModel = viewModel(),
 ) {
   var query by rememberSaveable { mutableStateOf("") }
-  var previewPhoto by remember { mutableStateOf<SearchPhoto?>(null) }
+  var previewIndex by remember { mutableStateOf<Int?>(null) }
 
   val voiceState by voiceViewModel.state.collectAsStateWithLifecycle()
   val queryState by voiceViewModel.queryState.collectAsStateWithLifecycle()
@@ -170,7 +169,8 @@ fun MainScreen(
       if (showResults) {
         PhotoGrid(
           photos = if (searchFailed) emptyList() else searchResults,
-          onPhotoClick = { previewPhoto = it },
+          // Opens the preview on the tapped photo, in the results order.
+          onPhotoClick = { photo -> previewIndex = searchResults.indexOf(photo) },
           modifier = Modifier.fillMaxSize(),
         ) {
           if (searchFailed) {
@@ -262,9 +262,13 @@ fun MainScreen(
     )
   }
 
-  val photoToPreview = previewPhoto
-  if (photoToPreview != null) {
-    PhotoPreview(photo = photoToPreview, onDismiss = { previewPhoto = null })
+  val previewStartIndex = previewIndex
+  if (previewStartIndex != null && previewStartIndex < searchResults.size) {
+    PhotoPreview(
+      photos = searchResults,
+      initialIndex = previewStartIndex,
+      onDismiss = { previewIndex = null },
+    )
   }
 }
 

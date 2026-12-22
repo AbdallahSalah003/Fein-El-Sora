@@ -1,17 +1,21 @@
 package com.example.feinelsora.ui.main
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,11 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.util.Log
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -54,8 +53,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Full-screen viewer for the search results. Opens on [initialIndex] and lets
+ * the user swipe horizontally between the photos in [photos], in the same
+ * order as the results; swiping stops at the first and the last photo.
+ */
 @Composable
-fun PhotoPreview(photo: SearchPhoto, onDismiss: () -> Unit) {
+fun PhotoPreview(
+  photos: List<SearchPhoto>,
+  initialIndex: Int,
+  onDismiss: () -> Unit,
+) {
   Dialog(
     onDismissRequest = onDismiss,
     properties =
@@ -85,27 +93,8 @@ fun PhotoPreview(photo: SearchPhoto, onDismiss: () -> Unit) {
       }
     }
 
-    val context = LocalContext.current
-    val thumbnailLoader = remember { ThumbnailLoader(context) }
-    var bitmap by remember(photo.contentUri) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(photo.contentUri) {
-      val scanned =
-        ScannedPhoto(
-          volumeName = photo.volumeName,
-          mediaId = photo.mediaId,
-          contentUri = photo.contentUri,
-          dateModified = 0L,
-          size = 0L,
-        )
-      val loaded =
-        withContext(Dispatchers.IO) {
-          loadOriginalPhoto(context, Uri.parse(photo.contentUri)) ?: thumbnailLoader.load(scanned)
-        }
-      if (loaded != null && (bitmap == null || bitmap!!.isRecycled)) {
-        bitmap = loaded
-      }
-    }
-    val imageBitmap = bitmap?.let { if (it.isRecycled) null else it.asImageBitmap() }
+    val pagerState =
+      rememberPagerState(initialPage = initialIndex.coerceAtLeast(0)) { photos.size }
 
     Box(
       modifier =
@@ -113,16 +102,11 @@ fun PhotoPreview(photo: SearchPhoto, onDismiss: () -> Unit) {
           .background(Color(0xFF0C0F13))
           .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-      if (imageBitmap != null) {
-        Image(
-          bitmap = imageBitmap,
-          contentDescription = null,
-          contentScale = ContentScale.Fit,
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .padding(start = 12.dp, end = 12.dp, top = 64.dp, bottom = 96.dp),
-        )
+      HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+      ) { page ->
+        PhotoPreviewPage(photo = photos[page])
       }
       IconButton(
         onClick = onDismiss,
@@ -139,20 +123,52 @@ fun PhotoPreview(photo: SearchPhoto, onDismiss: () -> Unit) {
           modifier = Modifier.size(20.dp),
         )
       }
-      Column(
-        modifier =
-          Modifier.align(Alignment.BottomStart)
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = formatDate(photo.dateModified),
-          style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-          color = Color.White.copy(alpha = 0.65f),
-        )
-      }
     }
+  }
+}
+
+@Composable
+private fun PhotoPreviewPage(photo: SearchPhoto) {
+  val context = LocalContext.current
+  val thumbnailLoader = remember { ThumbnailLoader(context) }
+  var bitmap by remember(photo.contentUri) { mutableStateOf<Bitmap?>(null) }
+  LaunchedEffect(photo.contentUri) {
+    val scanned =
+      ScannedPhoto(
+        volumeName = photo.volumeName,
+        mediaId = photo.mediaId,
+        contentUri = photo.contentUri,
+        dateModified = 0L,
+        size = 0L,
+      )
+    val loaded =
+      withContext(Dispatchers.IO) {
+        loadOriginalPhoto(context, Uri.parse(photo.contentUri)) ?: thumbnailLoader.load(scanned)
+      }
+    if (loaded != null && (bitmap == null || bitmap!!.isRecycled)) {
+      bitmap = loaded
+    }
+  }
+  val imageBitmap = bitmap?.let { if (it.isRecycled) null else it.asImageBitmap() }
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    if (imageBitmap != null) {
+      Image(
+        bitmap = imageBitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .padding(start = 12.dp, end = 12.dp, top = 64.dp, bottom = 96.dp),
+      )
+    }
+    Text(
+      text = formatDate(photo.dateModified),
+      style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+      color = Color.White.copy(alpha = 0.65f),
+      modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 24.dp),
+    )
   }
 }
 
@@ -176,7 +192,7 @@ private fun loadOriginalPhoto(context: Context, uri: Uri): Bitmap? {
     var sampleSize = 1
     while (
       bounds.outWidth / (sampleSize * 2) >= maxDimension &&
-      bounds.outHeight / (sampleSize * 2) >= maxDimension
+        bounds.outHeight / (sampleSize * 2) >= maxDimension
     ) {
       sampleSize *= 2
     }
