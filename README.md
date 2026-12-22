@@ -6,6 +6,8 @@ Find your photos by simply asking. Speak or type in Egyptian Arabic and let AI f
 
 Your photos stay yours. Your search stays yours.
 
+### [Demo Video Link](https://youtube.com/shorts/MBHCtHE0fWk?feature=share)
+
 ## Architecture
 
 ![Architecture](architecture.png)
