@@ -29,6 +29,19 @@ Your photos stay yours. Your search stays yours.
 | Gemma 3 1B Q4 (Query Parsing) | [LINK](https://huggingface.co/google/gemma-3-1b-it) |
 | MobileCLIP2 (Image Embeddings and Text Embeddings) | [LINK](https://huggingface.co/RuteNL/MobileCLIP2-S0-OpenCLIP-ONNX) |
 
+## Evaluation
+
+The full pipeline (voice → Whisper → Gemma 3 1B → MobileCLIP2-S0 → cosine similarity) was evaluated with recorded Egyptian Arabic voice queries. Each query has its own folder of correct images and all folders are searched together as one gallery.
+
+**Test set:** `20` queries · `80+` images · `1` speaker
+
+| Metric | Score | Meaning |
+|---|---|---|
+| Recall@`3` | `0.85` | Correct photos found in the top `3`* |
+| MRR | `0.86` | How high the first correct photo ranks |
+
+**Note**: Evaluated in Python on Google Colab not on an Android device
+
 
 ## How to Run
 
